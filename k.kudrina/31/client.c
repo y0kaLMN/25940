@@ -1,3 +1,4 @@
+#include <process.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -6,12 +7,19 @@
 #include <string.h>
 #include <signal.h>
 #include <errno.h>
+#include <time.h>
 
 #define SOCK_PATH "/tmp/30.sock"
 #define BUF_SIZE  1024
+int in;
 
-int main(void)
+int main(int argc, char* argv[])
 {
+    clock_t start_tick, end_tick;
+    double elapsed_time;
+    start_tick = clock();
+
+    char* filename = argv[1];
     struct sockaddr_un addr;
     char buf[BUF_SIZE];
     int n;
@@ -32,15 +40,18 @@ int main(void)
         perror("connect"); 
         exit(1);
     }
-
-    while ((n = read(STDIN_FILENO, buf, sizeof(buf))) > 0) {
+    in = open(filename, 0);
+    while ((n = read(in, buf, sizeof(buf))) > 0) {
         if (write(server_fd, buf, n) < 0){
             if (errno == EPIPE || errno == ECONNRESET) printf("server disconnected\n");
             else perror("write");
             break;
         }
     }
-
     close(server_fd);
+    end_tick = clock(); 
+    elapsed_time = (double)(end_tick - start_tick) / CLOCKS_PER_SEC; 
+
+    printf("Время выполнения %d: %.6f секунд\n", getpid(), elapsed_time);
     return 0;
 }
