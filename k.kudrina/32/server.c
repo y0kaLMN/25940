@@ -8,6 +8,7 @@
 #include <signal.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <sys/file.h>
 
 #define SOCK_PATH "/tmp/30.sock"
 #define BUF_SIZE  1024
@@ -17,7 +18,7 @@ static int clients[FD_SETSIZE];
 static void set_async(int fd)
 {
     int fl = fcntl(fd, F_GETFL);
-    fcntl(fd, F_SETFL, fl | O_ASYNC | O_NONBLOCK);
+    fcntl(fd, F_SETFL, fl | FASYNC | O_NONBLOCK);
     fcntl(fd, F_SETOWN, getpid());
 }
 
