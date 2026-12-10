@@ -1,4 +1,3 @@
-#include <process.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -11,47 +10,61 @@
 
 #define SOCK_PATH "/tmp/30.sock"
 #define BUF_SIZE  1024
-int in;
 
-int main(int argc, char* argv[])
+int main(int argc, char *argv[])
 {
-    clock_t start_tick, end_tick;
-    double elapsed_time;
-    start_tick = clock();
+    if (argc < 2) {
+        fprintf(stderr, "usage: %s <file-or-command>\n", argv[0]);
+        exit(1);
+    }
 
-    char* filename = argv[1];
-    struct sockaddr_un addr;
-    char buf[BUF_SIZE];
-    int n;
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
 
     signal(SIGPIPE, SIG_IGN);
 
     int server_fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (server_fd == -1){ 
-        perror("socket"); 
-        exit(1); 
-    }
+    if (server_fd == -1) { perror("socket"); exit(1); }
 
+    struct sockaddr_un addr;
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
     strncpy(addr.sun_path, SOCK_PATH, sizeof(addr.sun_path) - 1);
 
-    if (connect(server_fd, (struct sockaddr*)&addr, sizeof(addr)) == -1) {
-        perror("connect"); 
+    if (connect(server_fd, (struct sockaddr *)&addr, sizeof(addr)) == -1) {
+        perror("connect");
         exit(1);
     }
-    in = open(filename, 0);
-    while ((n = read(in, buf, sizeof(buf))) > 0) {
-        if (write(server_fd, buf, n) < 0){
-            if (errno == EPIPE || errno == ECONNRESET) printf("server disconnected\n");
-            else perror("write");
-            break;
+
+    FILE *fp = popen(argv[1], "r");
+    if (!fp) { perror("popen"); close(server_fd); exit(1); }
+
+    char buf[BUF_SIZE];
+    ssize_t n;
+    while ((n = fread(buf, 1, sizeof(buf), fp)) > 0) {
+        ssize_t off = 0;
+        while (off < n) {
+            ssize_t w = write(server_fd, buf + off, n - off);
+            if (w < 0) {
+                if (errno == EPIPE || errno == ECONNRESET)
+                    printf("server disconnected\n");
+                else
+                    perror("write");
+                pclose(fp);
+                close(server_fd);
+                clock_gettime(CLOCK_MONOTONIC, &t1);
+                double elapsed = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9;
+                printf("Time %d: %.6f sec\n", (int)getpid(), elapsed);
+                return 0;
+            }
+            off += w;
         }
     }
-    close(server_fd);
-    end_tick = clock(); 
-    elapsed_time = (double)(end_tick - start_tick) / CLOCKS_PER_SEC; 
 
-    printf("Время выполнения %d: %.6f секунд\n", getpid(), elapsed_time);
+    pclose(fp);
+    close(server_fd);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    double elapsed = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9;
+    printf("Time %d: %.6f sec\n", (int)getpid(), elapsed);
     return 0;
 }
